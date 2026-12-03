@@ -8,6 +8,7 @@ from .es_aeat_certificado_irpf import EsAeatCertificadoIrpfProfile
 from .es_aeat_datos_fiscales import EsAeatDatosFiscalesProfile
 from .es_ss_bases_cotizacion import EsSsBasesCotizacionProfile
 from .es_ss_certificado_integrado_prestaciones import EsSsCertificadoIntegradoPrestacionesProfile
+from .es_ss_datos_personales import EsSsDatosPersonalesProfile
 from .es_ss_vida_laboral import EsSsVidaLaboralProfile
 from .fr_urssaf_autoentrepreneur import FrUrssafAutoentrepreneurProfile
 from .it_agenzia_entrate_certificazione_unica import ItAgenziaEntrateCertificazioneUnicaProfile
@@ -26,6 +27,7 @@ PROFILES = (
     EsAeatCertificadoIrpfProfile(),
     EsSsBasesCotizacionProfile(),
     EsSsCertificadoIntegradoPrestacionesProfile(),
+    EsSsDatosPersonalesProfile(),
     EsSsVidaLaboralProfile(),
     FrUrssafAutoentrepreneurProfile(),
     ItAgenziaEntrateCertificazioneUnicaProfile(),

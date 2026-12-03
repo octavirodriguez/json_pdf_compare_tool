@@ -455,3 +455,23 @@ class TestAeatCertificadoIrpf:
         profile = detect_profile(self.PDF, {})
         matches, _, _ = compare_json_with_pdf({"situacion": "renta_presentada"}, self.PDF, profile=profile)
         assert not matches
+
+
+class TestSsDatosPersonales:
+    PDF = (
+        "Datos personales\nNúmero de Seguridad Social\n-Domicilio\n"
+        "Dirección completa\nCL MAYOR 12\n28001 MADRID (MADRID)\nES\n"
+    )
+
+    def test_short_address_codes_anchored_in_address_block(self):
+        profile = detect_profile(self.PDF, {})
+        assert profile.name == "ss_datos_personales"
+        data = {"datosDireccion": {"tipoVia": "CL", "numero": "12", "pais": "ES"}}
+        matches, mismatches, unverifiable = compare_json_with_pdf(data, self.PDF, profile=profile)
+        assert len(matches) == 3 and not mismatches and not unverifiable
+
+    def test_wrong_address_codes_are_not_confirmed(self):
+        profile = detect_profile(self.PDF, {})
+        data = {"datosDireccion": {"tipoVia": "AV", "numero": "21", "pais": "FR"}}
+        matches, _, unverifiable = compare_json_with_pdf(data, self.PDF, profile=profile)
+        assert not matches and len(unverifiable) == 3
