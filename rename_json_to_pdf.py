@@ -10,13 +10,13 @@ import shutil
 import sys
 from pathlib import Path
 
-
 DATA_DIR = Path(__file__).resolve().parent / "data"
 
 
 def _files_by_extension(folder, extension):
     return sorted(
-        path for path in folder.iterdir()
+        path
+        for path in folder.iterdir()
         if path.is_file() and path.suffix.lower() == extension
     )
 
