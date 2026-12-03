@@ -362,3 +362,96 @@ class TestDocumentProfiles:
         )
         assert ("informacionPersonal.identificacion", "50894813E") in matches
         assert not mismatches and not unverifiable
+
+AEAT_100_PDF = (
+    "Agencia Tributaria Impuesto sobre la Renta de las Personas Físicas\nModelo 100\n"
+    "Sexo del primer declarante\nMujer 0005\nSexo del cónyuge\nHombre 0059\n"
+    "Comunidad Autónoma de residencia\nCOMUNITAT VALENCIANA 0070\n"
+    "Opción de tributación\n Tributación individual\nX 0068\n"
+    "Inmueble 1\n Situación. 1 0065\n"
+    "El importe de la domiciliación se cargará el día\n: 30/06/2026\n"
+    "Declaración a Ingresar. Datos del ingreso del segundo plazo\n"
+)
+
+
+class TestAeatModelo100Codes:
+    def compare(self, data, pdf=AEAT_100_PDF):
+        return compare_json_with_pdf(data, pdf, profile=detect_profile(pdf, data))
+
+    def test_code_fields_printed_as_labels_match(self):
+        data = {
+            "datosIdentificativos": {"declarante": {"sexo": "M"}, "conyuge": {"sexo": "H"}},
+            "datosEconomicos": {
+                "comunidadAutonoma": "17",
+                "tipoTributacion": "1",
+                "titulares": [{"inmuebles": [{"situacionCodigo": "1"}]}],
+            },
+            "datosIngresoDevolucion": {
+                "tipoDeclaracion": "U",
+                "aIngresar": {"pagoFraccionado": {"domiciliaSegundoPlazo": "SI"}},
+            },
+        }
+        matches, mismatches, unverifiable = self.compare(data)
+        assert not mismatches and not unverifiable
+        assert len(matches) == 7
+
+    def test_wrong_codes_are_not_confirmed(self):
+        data = {
+            "declarante": {"sexo": "H"},
+            "comunidadAutonoma": "02",
+            "tipoDeclaracion": "D",
+        }
+        matches, _, unverifiable = self.compare(data)
+        assert not matches
+        assert len(unverifiable) == 3
+
+    def test_unknown_community_code_stays_unverifiable(self):
+        _, _, unverifiable = self.compare({"comunidadAutonoma": "09"})
+        assert unverifiable == [("comunidadAutonoma", "09")]
+
+    def test_raw_model_wrapper_type_is_skipped(self):
+        matches, mismatches, unverifiable = self.compare({"rawModel": {"type": "AEAT_100_RENTA"}})
+        assert not matches and not mismatches and not unverifiable
+
+
+class TestSsCertificadoIntegradoPrestaciones:
+    PDF = (
+        "CERTIFICADO INTEGRADO \nDE PRESTACIONES\nDNI 012345678Z\n"
+        "Sede Electrónica de la Seguridad Social\n"
+    )
+
+    def test_zero_padded_dni_matches(self):
+        profile = detect_profile(self.PDF, {})
+        assert profile.name == "ss_certificado_integrado_prestaciones"
+        matches, mismatches, unverifiable = compare_json_with_pdf(
+            {"datosIdentificativos": {"identificacion": "12345678Z"}}, self.PDF, profile=profile
+        )
+        assert matches == [("datosIdentificativos.identificacion", "12345678Z")]
+
+    def test_different_dni_is_not_matched(self):
+        profile = detect_profile(self.PDF, {})
+        matches, _, _ = compare_json_with_pdf(
+            {"datosIdentificativos": {"identificacion": "87654321X"}}, self.PDF, profile=profile
+        )
+        assert not matches
+
+
+class TestAeatCertificadoIrpf:
+    PDF = (
+        "CERTIFICADO DE IMPUTACIONES DEL I.R.P.F. 2025\nCERTIFICA QUE:\n"
+        "No consta que haya presentado declaración del Impuesto sobre la Renta de las Personas Físicas\n"
+        "correspondiente al ejercicio 2025.\n"
+    )
+
+    def test_situation_enum_matches_sentence(self):
+        profile = detect_profile(self.PDF, {})
+        assert profile.name == "aeat_certificado_irpf"
+        matches, mismatches, unverifiable = compare_json_with_pdf(
+            {"situacion": "renta_no_presentada_imputaciones"}, self.PDF, profile=profile
+        )
+        assert matches == [("situacion", "renta_no_presentada_imputaciones")]
+
+    def test_unknown_situation_is_not_confirmed(self):
+        profile = detect_profile(self.PDF, {})
+        matches, _, _ = compare_json_with_pdf({"situacion": "renta_presentada"}, self.PDF, profile=profile)
+        assert not matches
