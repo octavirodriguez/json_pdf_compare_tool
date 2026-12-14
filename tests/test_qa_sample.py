@@ -38,3 +38,85 @@ def test_local_names_pair_pdf_and_json_and_number_duplicates():
     )[0]
     assert [local_name(two_pdfs, 1, f) for f in two_pdfs.files] == [
         "01_BDE_CIRBE_90c192cf_f1.pdf", "01_BDE_CIRBE_90c192cf_f2.pdf", "01_BDE_CIRBE_90c192cf.json"]
+
+
+def _touch(path, age_days=0):
+    import os
+    import time
+
+    path.write_text("report", encoding="utf-8")
+    stamp = time.time() - age_days * 86400
+    os.utime(path, (stamp, stamp))
+    return path
+
+
+def test_clean_reports_deletes_only_audit_reports_in_folder(tmp_path):
+    from qa_sample import clean_reports
+
+    reports = tmp_path / "reports" / "qa_samples"
+    reports.mkdir(parents=True)
+    a = _touch(reports / "audit_report_20990101_000000.md")
+    b = _touch(reports / "audit_report_20990102_000000.md")
+    other = _touch(reports / "notes.md")
+    nested_dir = reports / "sub"
+    nested_dir.mkdir()
+    nested = _touch(nested_dir / "audit_report_20990103_000000.md")
+    outside = _touch(tmp_path / "audit_report_20990104_000000.md")
+    link = reports / "audit_report_link.md"
+    link.symlink_to(outside)
+
+    deleted = clean_reports(reports)
+
+    assert deleted == [a, b]
+    assert not a.exists() and not b.exists()
+    assert other.exists() and nested.exists() and outside.exists() and link.is_symlink()
+
+
+def test_clean_reports_older_than_keeps_recent(tmp_path):
+    from qa_sample import clean_reports
+
+    old = _touch(tmp_path / "audit_report_old.md", age_days=40)
+    recent = _touch(tmp_path / "audit_report_recent.md", age_days=2)
+
+    assert clean_reports(tmp_path, older_than_days=30) == [old]
+    assert recent.exists()
+
+
+def test_clean_reports_missing_folder_is_noop(tmp_path):
+    from qa_sample import clean_reports
+
+    assert clean_reports(tmp_path / "does-not-exist") == []
+
+
+def test_cli_clean_reports_combined_with_clean(tmp_path, monkeypatch, capsys):
+    import sys
+
+    import qa_sample
+
+    downloads = tmp_path / "data" / "qa_samples"
+    (downloads / "run").mkdir(parents=True)
+    reports = tmp_path / "reports" / "qa_samples"
+    reports.mkdir(parents=True)
+    _touch(reports / "audit_report_20990101_000000.md")
+    monkeypatch.setattr(qa_sample, "DOWNLOAD_ROOT", downloads)
+    monkeypatch.setattr(qa_sample, "REPORTS_ROOT", reports)
+    monkeypatch.setattr(sys, "argv", ["qa_sample.py", "--clean", "--clean-reports"])
+
+    qa_sample.main()
+
+    out = capsys.readouterr().out
+    assert not downloads.exists()
+    assert not list(reports.glob("*.md"))
+    assert "1 report(s) deleted" in out
+
+
+def test_cli_older_than_requires_clean_reports(monkeypatch):
+    import sys
+
+    import pytest
+
+    import qa_sample
+
+    monkeypatch.setattr(sys, "argv", ["qa_sample.py", "--older-than", "5"])
+    with pytest.raises(SystemExit):
+        qa_sample.main()

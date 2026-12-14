@@ -328,6 +328,32 @@ class TestDocumentProfiles:
         )
         assert profile.name == "seguridad_social_bases_cotizacion"
 
+    def test_bases_cotizacion_skips_derived_net_income_estimate(self):
+        pdf = (
+            "INFORME INTEGRAL DE BASES DE COTIZACIÓN\n"
+            "Régimen: GENERAL Empresa/Razón Social: EMPRESA FICTICIA SL CCC: 00000000000\n"
+            "Enero Febrero\n2099 1.234,56 1.111,11\n"
+        )
+        profile = detect_profile(pdf, {})
+        matches, mismatches, unverifiable = compare_json_with_pdf(
+            {
+                "empresas": [{"bases": [{"periodo": "2099-01", "base": "1234.56"}]}],
+                "ingresosNetosEstimadosAnualesCuentaAjena": "98765.43",
+            },
+            pdf,
+            profile=profile,
+        )
+        assert ("empresas[0].bases[0].base", "1234.56") in matches
+        assert not any("ingresosNetos" in path for path, _ in matches + mismatches + unverifiable)
+
+    def test_bases_cotizacion_matches_zero_padded_dni(self):
+        pdf = "INFORME INTEGRAL DE BASES DE COTIZACIÓN\nNOMBRE FICTICIO 000000000000 DNI: 000000001R\n"
+        profile = detect_profile(pdf, {})
+        ok, _, _ = compare_json_with_pdf({"informacionPersonal": {"identificacion": "00000001R"}}, pdf, profile=profile)
+        assert ok == [("informacionPersonal.identificacion", "00000001R")]
+        bad, _, _ = compare_json_with_pdf({"informacionPersonal": {"identificacion": "00000002W"}}, pdf, profile=profile)
+        assert not bad
+
     def test_detects_ricevuta_agenzia_profile(self):
         profile = detect_profile(
             "COMUNICAZIONE DI AVVENUTO RICEVIMENTO\nDichiarazione 730 2024\nProtocollo",
@@ -469,6 +495,34 @@ class TestSsDatosPersonales:
         data = {"datosDireccion": {"tipoVia": "CL", "numero": "12", "pais": "ES"}}
         matches, mismatches, unverifiable = compare_json_with_pdf(data, self.PDF, profile=profile)
         assert len(matches) == 3 and not mismatches and not unverifiable
+
+    def test_floor_door_and_glued_email_confirmed(self):
+        pdf = (
+            "Datos personales\nNúmero de Seguridad Social\n"
+            "Correo electrónico\nfulano.ficticio@example.comDomicilio\n"
+            "Dirección completa\nCL INVENTADA, 7, Piso 4, Puerta C\n00000 VILLAFICTICIA (NINGUNA)\nES\n"
+        )
+        profile = detect_profile(pdf, {})
+        data = {
+            "datosContacto": {"email": "fulano.ficticio@example.com"},
+            "datosDireccion": {"numero": "7", "piso": "4", "puerta": "C"},
+        }
+        matches, mismatches, unverifiable = compare_json_with_pdf(data, pdf, profile=profile)
+        assert len(matches) == 4 and not mismatches and not unverifiable
+
+    def test_wrong_floor_door_and_email_not_confirmed(self):
+        pdf = (
+            "Datos personales\nNúmero de Seguridad Social\n"
+            "Correo electrónico\nfulano.ficticio@example.comDomicilio\n"
+            "Dirección completa\nCL INVENTADA 7, Piso 4, Puerta C\n00000 VILLAFICTICIA (NINGUNA)\nES\n"
+        )
+        profile = detect_profile(pdf, {})
+        data = {
+            "datosContacto": {"email": "ficticio@example.com"},
+            "datosDireccion": {"numero": "4", "piso": "7", "puerta": "D"},
+        }
+        matches, _, _ = compare_json_with_pdf(data, pdf, profile=profile)
+        assert not matches
 
     def test_wrong_address_codes_are_not_confirmed(self):
         profile = detect_profile(self.PDF, {})

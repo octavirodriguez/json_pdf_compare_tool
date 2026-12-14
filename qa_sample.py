@@ -8,7 +8,9 @@ Flow:
   4. Write a Markdown report under ./reports/qa_samples/.
   5. Keep the files of samples with discrepancies/unverifiable fields for manual
      review; delete the rest. --keep-files keeps all, --delete-files deletes all.
-     `--clean` removes every downloaded sample when you are done reviewing.
+     `--clean` removes every downloaded sample when you are done reviewing;
+     `--clean-reports` removes the generated audit reports (optionally only
+     those older than `--older-than DAYS`).
 
 Data handling: these are PRODUCTION documents with personal/financial data.
 This script never writes to the bucket and never sends files anywhere; both the
@@ -22,6 +24,8 @@ Usage:
   python qa_sample.py --local-dir ./some/folder ...    # use already-downloaded files
   python qa_sample.py --from-slack --slack-channel C0XXXX          # read Slack, dry run
   python qa_sample.py --from-slack --slack-channel C0XXXX --slack-apply  # react ✅ + DM
+  python qa_sample.py --clean --clean-reports           # delete samples and reports
+  python qa_sample.py --clean-reports --older-than 30   # delete reports older than 30 days
 """
 
 import argparse
@@ -31,6 +35,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -233,6 +238,33 @@ def write_report(samples):
     return path
 
 
+REPORT_GLOB = "audit_report_*.md"
+
+
+def clean_reports(reports_root=REPORTS_ROOT, older_than_days=None, now=None):
+    """Delete generated audit reports directly under reports_root and return their paths.
+
+    Only regular files named audit_report_*.md in that folder are touched: no
+    subfolders, no symlinks, nothing outside it. With older_than_days, only
+    reports whose modification time is older than that many days are deleted.
+    """
+    reports_root = Path(reports_root)
+    if not reports_root.is_dir():
+        return []
+    cutoff = None
+    if older_than_days is not None:
+        cutoff = (time.time() if now is None else now) - older_than_days * 86400
+    deleted = []
+    for path in sorted(reports_root.glob(REPORT_GLOB)):
+        if path.is_symlink() or not path.is_file():
+            continue
+        if cutoff is not None and path.stat().st_mtime >= cutoff:
+            continue
+        path.unlink()
+        deleted.append(path)
+    return deleted
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--file", type=Path, help="Text file with one or more pasted Slack messages (default: stdin)")
@@ -243,16 +275,28 @@ def main():
     ap.add_argument("--keep-files", action="store_true", help="Keep all downloaded files, even for OK samples")
     ap.add_argument("--delete-files", action="store_true", help="Delete all downloaded files, even for samples to review")
     ap.add_argument("--clean", action="store_true", help="Delete every previously downloaded sample in data/qa_samples and exit")
+    ap.add_argument("--clean-reports", action="store_true", help="Delete the audit_report_*.md files in reports/qa_samples and exit (can be combined with --clean)")
+    ap.add_argument("--older-than", type=float, metavar="DAYS", help="With --clean-reports: only delete reports older than DAYS days")
     ap.add_argument("--from-slack", action="store_true", help="Read Prod Helper messages from Slack instead of pasted text")
     ap.add_argument("--slack-channel", default=os.environ.get("QA_SAMPLE_SLACK_CHANNEL"), help="Channel ID of #qa-notifications (or env QA_SAMPLE_SLACK_CHANNEL)")
     ap.add_argument("--since-hours", type=float, default=24, help="With --from-slack: how far back to look (default 24)")
     ap.add_argument("--slack-apply", action="store_true", help="Actually add ✅ reactions and send the DM (default: dry run, prints only)")
     ap.add_argument("--dry-run", action="store_true", help="Only parse and print what would be downloaded")
     args = ap.parse_args()
-    if args.clean:
-        if DOWNLOAD_ROOT.exists():
-            shutil.rmtree(DOWNLOAD_ROOT)
-        print(f"🧹 Deleted {DOWNLOAD_ROOT}")
+    if args.older_than is not None and not args.clean_reports:
+        ap.error("--older-than only works with --clean-reports")
+    if args.older_than is not None and args.older_than < 0:
+        ap.error("--older-than must be zero or positive")
+    if args.clean or args.clean_reports:
+        if args.clean:
+            if DOWNLOAD_ROOT.exists():
+                shutil.rmtree(DOWNLOAD_ROOT)
+            print(f"🧹 Deleted {DOWNLOAD_ROOT}")
+        if args.clean_reports:
+            deleted = clean_reports(REPORTS_ROOT, args.older_than)
+            for path in deleted:
+                print(f"🧹 Deleted {path}")
+            print(f"🧹 {len(deleted)} report(s) deleted from {REPORTS_ROOT}")
         return
 
     slack = None
