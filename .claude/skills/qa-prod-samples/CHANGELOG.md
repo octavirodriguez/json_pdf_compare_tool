@@ -1,5 +1,10 @@
 # Changelog · qa-prod-samples
 
+## 0.1.2 · 2026-12-15
+
+Inputs: only the header line is required. `SessionId` is optional (`DocsAI` messages never have one), messages without
+files are valid (⚪). Agents must not stop to ask for missing lines; the dry run is the check.
+
 ## 0.1.1 · 2026-12-15
 
 `qa_sample.py` adds a missing `gs://` to `QA_SAMPLE_BUCKET` (without it every file came back «not found in bucket").
