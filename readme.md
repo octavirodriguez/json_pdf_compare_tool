@@ -83,6 +83,61 @@ filenames are unrelated.
 
 3. View the generated Markdown report inside the `./reports` directory (`audit_report_YYYYMMDD_HHMMSS.md`). Each document is scored ✅ OK (all fields matched), 🟡 NEEDS REVIEW (no discrepancies, but some fields were unverifiable), or ❌ ISSUES FOUND (at least one discrepancy).
 
+## 🧪 Production QA samples (`qa_sample.py`)
+
+Prod Helper posts random production extractions to Slack `#qa-notifications` («`<MODEL>` has been randomly picked for
+QA»). `qa_sample.py` downloads each sample's PDF and JSON from GCS, runs the same audit and writes a report under
+`reports/qa_samples/`. The QA then checks the flagged fields against the PDF by hand.
+
+> ⚠️ **These are production documents with personal and financial data.** Downloads (`data/qa_samples/`) and reports
+> (`reports/qa_samples/`) are git-ignored and must never be shared, uploaded or pasted anywhere. Clean up after every
+> review (step 5). The script only reads from the bucket; it never writes there.
+
+### One-time setup
+
+1. Install the project in a virtual environment (see *Installation & Setup*).
+2. Install the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) and sign in with your company account:
+   ````bash
+   gcloud auth login
+   ````
+   The session expires often. When the script says `gcloud session expired`, run `gcloud auth login` again.
+3. Ask for **read access** (Storage Object Viewer) to the samples bucket for your own account. Access is per person;
+   never share credentials or tokens.
+4. Create your local settings and fill in the bucket and project (ask the QA lead for the values):
+   ````bash
+   cp .env.example .env
+   ````
+   `.env` is git-ignored. Never commit real values. Write the bucket as `gs://<bucket-name>` (the script adds a missing
+   `gs://` itself).
+
+### Review samples
+
+1. Paste the Prod Helper messages into a file **outside** the repository, e.g. `$TMPDIR/qa_prod_msgs.txt`. Pass it
+   with `--file` (there is no positional argument), or pipe it: `pbpaste | venv/bin/python qa_sample.py`.
+2. Check that every message was parsed (one sample per message, nothing downloaded):
+   ````bash
+   set -a && . ./.env && set +a && venv/bin/python qa_sample.py --dry-run --file "$TMPDIR/qa_prod_msgs.txt"
+   ````
+3. Run it:
+   ````bash
+   set -a && . ./.env && set +a && venv/bin/python qa_sample.py --file "$TMPDIR/qa_prod_msgs.txt"
+   ````
+4. Open the newest `reports/qa_samples/audit_report_*.md`. ✅ OK samples are done; for 🟡/❌ fields open the kept PDF in
+   `data/qa_samples/` and check them by hand. XML files are ignored on purpose. Add the ✅ in Slack yourself.
+5. Clean up, always:
+   ````bash
+   venv/bin/python qa_sample.py --clean --clean-reports
+   rm "$TMPDIR/qa_prod_msgs.txt"
+   ````
+
+### With Claude Code
+
+The repository ships the skill [`qa-prod-samples`](.claude/skills/qa-prod-samples/SKILL.md). Open Claude Code in the
+repository root and paste the Prod Helper messages (or type `/qa-prod-samples`): it runs the steps above, applies the
+known false positives, gives one verdict per sample (✅ / ⚪ / 🎫) and cleans up. It never posts in Slack.
+
+---
+
 ## 📥 Optional macOS Folder Action
 <div align="center">
 <img src="img/autom.png" width="320" />
@@ -134,6 +189,10 @@ json_pdf_compare_tool/
 ├── auditor_text.py    # Text matching and normalization helpers
 ├── auditor_gui.py     # customtkinter desktop GUI, built on auditor.py
 ├── rename_json_to_pdf.py # Optional macOS Folder Action helper
+├── qa_sample.py       # Production QA samples from Slack: download from GCS, audit, report
+├── qa_slack.py        # Slack helpers for qa_sample.py (--from-slack)
+├── .claude/skills/qa-prod-samples/ # Claude Code skill for the production sample review
+├── .env.example       # Template for .env (bucket and project for qa_sample.py)
 ├── profiles/           # Model-specific audit rules
 │   ├── base.py         # Profile interface
 │   ├── es_aeat_modelo_100.py

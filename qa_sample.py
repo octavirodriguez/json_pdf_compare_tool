@@ -127,6 +127,14 @@ def local_name(sample, position, sample_file):
     return base + EXT_BY_MIME.get(sample_file.mime, "")
 
 
+def normalize_bucket(bucket):
+    """Return the bucket as a gs:// URL. Without the scheme gcloud treats it as a local path and finds nothing."""
+    if not bucket:
+        return bucket
+    bucket = bucket.strip().rstrip("/")
+    return bucket if bucket.startswith("gs://") else f"gs://{bucket}"
+
+
 def download(sample_file, bucket, project, dest_dir, filename=None):
     """Find the single object whose name starts with the file ID and copy it locally (read-only)."""
     ls = _gcloud(["storage", "ls", f"{bucket}/{sample_file.file_id}*", f"--project={project}"])
@@ -333,6 +341,7 @@ def main():
     if not args.local_dir:
         if not (args.bucket and args.project):
             sys.exit("❌ Set QA_SAMPLE_BUCKET (gs://...) and QA_SAMPLE_GCP_PROJECT, or pass --bucket/--project.")
+        args.bucket = normalize_bucket(args.bucket)
         check_gcloud_auth()
         dest.mkdir(parents=True, exist_ok=True)
 

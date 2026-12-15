@@ -29,3 +29,6 @@ dist/
 .idea/
 # Local model samples and user files
 profiles/samples/
+
+# Local settings (bucket, project, tokens); .env.example is the committed template
+.env
