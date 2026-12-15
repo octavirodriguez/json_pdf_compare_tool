@@ -8,7 +8,7 @@ description: >-
   samples.
 metadata:
   author: "Permisso QA"
-  version: "0.1.1"
+  version: "0.1.2"
   status: "draft"
   last_updated: "2026-12-15"
 ---
@@ -21,9 +21,18 @@ with personal and financial data**: nothing leaves the machine, and nothing stay
 
 ## Inputs
 
-One or more Prod Helper messages, pasted as text. Each carries the model (`<MODEL> has been randomly picked for QA`),
-`BotsId`, `SessionId` and `File #n: <uuid> (<mime>)` lines. No messages: ask for them. Never read Slack yourself to
-find them.
+One or more Prod Helper messages, pasted as text. Only the header line (`<MODEL> has been randomly picked for QA`)
+is needed to start; the tool reads the rest. Do not ask for anything else, do not stop on a missing line, and do not
+validate the message yourself: the dry run (step 3) is the check.
+
+| Line | Needed? | When it is missing |
+|---|---|---|
+| `<MODEL> has been randomly picked for QA` | Yes | Not a Prod Helper message, or it was cut: ask for it again |
+| `BotsId: <uuid>` | No, but expected | Use the model and file ids to refer to the sample |
+| `SessionId: <uuid>` | **No** | Normal: `DocsAI` messages never have one. Go on; write `-` in a ticket |
+| `File #n: <uuid> (<mime>)` | No | Normal for some models (e.g. `BDE_CIRBE`): the sample ends ⚪, nothing to download |
+
+No messages at all: ask for them. Never read Slack yourself to find them.
 
 Run everything from the root of this repository (`json_pdf_compare_tool`), branch `main`, with its
 `venv/bin/python` (setup: README, section «Production QA samples»). The tool reads `QA_SAMPLE_BUCKET` and
@@ -46,7 +55,7 @@ copy `.env.example` and fill it in; never write real values into a tracked file 
    sample needs no more work. For each 🟡/❌ field, open the kept PDF in `data/qa_samples/` and check the value by
    hand. Drop the known false positives below before calling anything a bug.
 6. **Give the verdict**, one line per sample: model, short `BotsId`, verdict, and one reason. For 🎫, add what a
-   ticket needs: field, JSON value vs PDF value (masked, see Rules), casilla or section, and the `SessionId`. Draft the
+   ticket needs: field, JSON value vs PDF value (masked, see Rules), casilla or section, and the `SessionId` (or `BotsId` if there is none). Draft the
    ticket only if the QA asks.
 7. **Clean up**, always, also when the review stops halfway:
    `venv/bin/python qa_sample.py --clean --clean-reports`, then delete the temporary messages file. Done when
@@ -90,6 +99,7 @@ XML files are ignored by the tool on purpose: never a reason for ⚪.
 | Mistake | Fix |
 |---|---|
 | Reviewing a `BotsId` twice | Step 1 first |
+| Asking for the `SessionId` (or any other line) before running | Only the header line is needed; run the dry run and go on |
 | Retrying downloads with an expired gcloud session | Ask for `gcloud auth login`, then rerun |
 | Calling a 🟡 field a bug without opening the PDF | Check every flagged field by hand |
 | Ticket for a known false positive | Check the table above first |

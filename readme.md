@@ -136,6 +136,8 @@ The repository ships the skill [`qa-prod-samples`](.claude/skills/qa-prod-sample
 repository root and paste the Prod Helper messages (or type `/qa-prod-samples`): it runs the steps above, applies the
 known false positives, gives one verdict per sample (✅ / ⚪ / 🎫) and cleans up. It never posts in Slack.
 
+Repository-specific agent conventions are documented in [`AGENTS.md`](AGENTS.md).
+
 ---
 
 ## 📥 Optional macOS Folder Action
