@@ -1,3 +1,4 @@
+import qa_sample
 from qa_sample import parse_messages
 
 MESSAGES = """
@@ -120,3 +121,10 @@ def test_cli_older_than_requires_clean_reports(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["qa_sample.py", "--older-than", "5"])
     with pytest.raises(SystemExit):
         qa_sample.main()
+
+
+def test_normalize_bucket_adds_scheme_and_strips_slash():
+    assert qa_sample.normalize_bucket("my-bucket") == "gs://my-bucket"
+    assert qa_sample.normalize_bucket("gs://my-bucket/") == "gs://my-bucket"
+    assert qa_sample.normalize_bucket(" gs://my-bucket ") == "gs://my-bucket"
+    assert qa_sample.normalize_bucket(None) is None
